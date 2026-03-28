@@ -1,0 +1,250 @@
+<div class="layout">
+  <aside class="sidebar">
+    <div class="brand-card">
+      <div class="brand-mark">A</div>
+      <div class="brand-copy">
+        <p class="kicker">Projet IA</p>
+        <h1>Simplicite</h1>
+      </div>
+    </div>
+
+    <button type="button" class="primary block" (click)="startNewConversation()">
+      Nouvelle conversation
+    </button>
+
+    <button type="button" class="secondary block" (click)="toggleSidebar()">
+      {{ isSidebarCollapsed() ? 'Afficher conversations' : 'Masquer conversations' }}
+    </button>
+
+    @if (!isSidebarCollapsed()) {
+      <section class="panel">
+        <div class="section-head">
+          <h2>Conversations</h2>
+          <span>{{ conversations().length }}</span>
+        </div>
+
+        <div class="conversation-list">
+          @if (isLoadingConversations()) {
+            <p class="status-chip">Chargement...</p>
+          }
+          @for (conversation of conversations(); track conversation.id) {
+            <button
+              type="button"
+              class="conversation-item"
+              [class.active]="conversation.id === activeConversationId()"
+              (click)="selectConversation(conversation.id)"
+            >
+              <strong>{{ conversation.title }}</strong>
+              <span>{{ conversationPreview(conversation) }}</span>
+              <small>{{ conversation.createdAt }}</small>
+            </button>
+          }
+        </div>
+      </section>
+    }
+  </aside>
+
+  <main class="chat-column">
+    <header class="topbar">
+      <div>
+        <p class="kicker">Spring Boot + Angular + MongoDB + Mistral</p>
+        <h2>{{ activeConversation().title }}</h2>
+      </div>
+
+      <div class="topbar-actions">
+        <button type="button" class="secondary" (click)="toggleUtilityPanel()">
+          {{ isUtilityPanelOpen() ? 'Masquer outils' : 'Afficher outils' }}
+        </button>
+      </div>
+    </header>
+
+    <section class="chat-stage">
+      @if (!hasUserMessages()) {
+        <div class="welcome">
+          <h3>Bienvenue</h3>
+          <p>Vous pouvez poser une question, envoyer une image ou joindre un document.</p>
+
+          <div class="prompt-grid">
+            @for (starter of starterPrompts; track starter) {
+              <button type="button" class="prompt-card" (click)="useStarterPrompt(starter)">
+                {{ starter }}
+              </button>
+            }
+          </div>
+        </div>
+      }
+
+      <div class="messages">
+        @for (message of messages(); track $index) {
+          <article class="message-row" [class.user]="message.role === 'user'">
+            <div class="avatar">{{ message.role === 'user' ? 'U' : 'A' }}</div>
+
+            <div class="message-body">
+              <div class="message-head">
+                <strong>{{ message.role === 'user' ? 'Vous' : 'Simplicite' }}</strong>
+                @if (message.role === 'assistant') {
+                  <button type="button" class="icon-action" (click)="speak(message.content)">Lire</button>
+                }
+              </div>
+
+              <p>{{ message.content }}</p>
+
+              @if (message.imagePreview) {
+                <img [src]="message.imagePreview" alt="Image envoyee" class="image-preview" />
+              }
+
+              @if (message.sources?.length) {
+                <div class="sources">
+                  <div class="sources-head">
+                    <h3>Sources</h3>
+                    <span>{{ (message.sources ?? []).length }}</span>
+                  </div>
+
+                  <div class="source-grid">
+                    @for (source of message.sources; track source.title + $index) {
+                      <div class="source-card">
+                        <strong>{{ source.title }}</strong>
+                        <p>{{ source.excerpt }}</p>
+                      </div>
+                    }
+                  </div>
+                </div>
+              }
+            </div>
+          </article>
+        }
+
+        @if (isLoading()) {
+          <article class="message-row">
+            <div class="avatar">A</div>
+            <div class="message-body typing-card">
+              <div class="typing-dots">
+                <span></span>
+                <span></span>
+                <span></span>
+              </div>
+              <p>Simplicite repond...</p>
+            </div>
+          </article>
+        }
+      </div>
+    </section>
+
+    <section class="composer">
+      @if (imagePreview()) {
+        <div class="attachment-bar">
+          <img [src]="imagePreview()" alt="Apercu image" class="thumb" />
+          <div>
+            <strong>{{ selectedImageName() }}</strong>
+            <p>Image selectionnee.</p>
+          </div>
+          <button type="button" class="icon-action" (click)="clearSelectedImage()">Retirer</button>
+        </div>
+      }
+
+      @if (selectedDocumentName()) {
+        <div class="attachment-bar">
+          <div class="file-badge">DOC</div>
+          <div>
+            <strong>{{ selectedDocumentName() }}</strong>
+            <p>Document selectionne.</p>
+          </div>
+          <button type="button" class="icon-action" (click)="clearSelectedDocument()">Retirer</button>
+        </div>
+      }
+
+      <div class="composer-box">
+        <textarea
+          rows="2"
+          [ngModel]="prompt()"
+          (ngModelChange)="prompt.set($event)"
+          (keydown)="handleComposerKeydown($event)"
+          placeholder="Tapez votre message..."
+        ></textarea>
+
+        <div class="composer-tools">
+          <label class="upload-trigger">
+            <input type="file" accept="image/*" (change)="onImageSelected($event)" />
+            <span>Image</span>
+          </label>
+
+          <label class="upload-trigger">
+            <input type="file" accept=".pdf,.txt,.md" (change)="onChatDocumentSelected($event)" />
+            <span>Document</span>
+          </label>
+
+          <button type="button" class="secondary" (click)="toggleRecording()">
+            {{ isRecording() && !isVoiceConversation() ? 'Stop micro' : 'Micro' }}
+          </button>
+
+          <button type="button" class="secondary" (click)="toggleVoiceConversation()">
+            {{ isVoiceConversation() ? 'Stop audio' : 'Audio' }}
+          </button>
+
+          <button type="button" class="primary send-button" (click)="sendMessage()" [disabled]="isLoading()">
+            Envoyer
+          </button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  @if (isUtilityPanelOpen()) {
+    <aside class="tools-column">
+      <section class="panel">
+        <div class="section-head">
+          <h2>Reglages</h2>
+          <span>{{ selectedLanguage() }}</span>
+        </div>
+
+        <label>
+          <span>Langue</span>
+          <select [ngModel]="selectedLanguage()" (ngModelChange)="selectedLanguage.set($event)">
+            @for (language of languageOptions; track language.label) {
+              <option [value]="language.label">{{ language.label }}</option>
+            }
+          </select>
+        </label>
+
+        <label>
+          <span>Temperature : {{ temperature().toFixed(1) }}</span>
+          <input
+            type="range"
+            min="0"
+            max="2"
+            step="0.1"
+            [ngModel]="temperature()"
+            (ngModelChange)="temperature.set(+$event)"
+          />
+        </label>
+
+        <label>
+          <span>Max tokens</span>
+          <input
+            type="number"
+            min="128"
+            max="4096"
+            step="64"
+            [ngModel]="maxTokens()"
+            (ngModelChange)="maxTokens.set(+$event)"
+          />
+        </label>
+
+        <div class="stats">
+          <div>
+            <strong>{{ messages().length }}</strong>
+            <span>Messages</span>
+          </div>
+          <div>
+            <strong>{{ totalSources() }}</strong>
+            <span>Sources</span>
+          </div>
+          <div>
+            <strong>{{ isVoiceConversation() ? 'Audio' : isRecording() ? 'Micro' : 'Off' }}</strong>
+            <span>Etat</span>
+          </div>
+        </div>
+      </section>
+    </aside>
+  }
+</div>
